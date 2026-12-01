@@ -99,6 +99,17 @@ footer{text-align:center;padding:24px 16px;background:var(--blk);color:var(--gol
 @media(max-width:700px){.it{grid-template-columns:minmax(0,1fr) auto;gap:10px}.meter{grid-column:1/-1;grid-row:2}.qc{grid-row:3;grid-column:1/-1;justify-content:space-between}.qc .qv{flex:1}.ed{grid-row:1;grid-column:2}}
 @media(max-width:600px){.stats{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.stats .stat:last-child{grid-column:1/-1}.f{grid-template-columns:minmax(0,1fr)}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 14px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut);font-weight:400}.stack tr.grp td{padding-inline-start:14px}.stack tr.grp td::before{display:none}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.login{position:fixed;inset:0;z-index:20;background:var(--blk);display:grid;place-items:center;padding:16px}
+.login[hidden]{display:none}
+.login .box{background:#0b0b0b;color:#f5f2ea;border:1px solid rgba(201,162,78,.45);border-top:4px solid var(--gold)}
+.login h1{text-align:center}
+.login .sub{text-align:center}
+.login .f{grid-template-columns:minmax(0,1fr)}
+.login .f input{background:#141414;color:#f5f2ea;border-color:#2d2a23}
+.login .btn{width:100%}
+.hbtns{display:flex;flex-wrap:wrap;gap:10px}
+.btn.out{background:transparent;color:#cfc6b2;border-color:rgba(201,162,78,.45)}
+body.locked main,body.locked .top,body.locked footer{visibility:hidden}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script type="application/json" id="data">{"u":0,"sample":true,"items":[
@@ -133,12 +144,24 @@ footer{text-align:center;padding:24px 16px;background:var(--blk);color:var(--gol
 {"id":"n5","name":"כפפות חד\"פ","dep":"clean","unit":"קופסה","qty":1,"min":2,"par":6,"step":1,"price":25}
 ],"log":[]}</script>
 </head>
-<body>
+<body class="locked">
+<div class="login" id="login">
+  <form class="box" id="loginForm" novalidate>
+    <h1>קרמרי דה ליקלר</h1>
+    <p class="sub">כניסה לניהול המלאי</p>
+    <div class="f">
+      <label>אימייל<input id="lEmail" type="email" autocomplete="username" required dir="ltr"></label>
+      <label>סיסמה<input id="lPass" type="password" autocomplete="current-password" required dir="ltr"></label>
+    </div>
+    <p class="err" id="lErr"></p>
+    <button type="submit" class="btn pri" id="lBtn">כניסה</button>
+  </form>
+</div>
 <header class="top band">
   <div class="wrap">
     <div class="hrow">
       <div><h1>קרמרי דה ליקלר</h1><p class="sub">ניהול מלאי</p></div>
-      <button id="addBtn" class="btn pri" type="button">+ פריט חדש</button>
+      <div class="hbtns"><button id="addBtn" class="btn pri" type="button">+ פריט חדש</button><button id="outBtn" class="btn out" type="button">יציאה</button></div>
     </div>
     <div class="stats" id="stats"></div>
     <p class="note" id="saveNote"></p>
@@ -184,7 +207,7 @@ footer{text-align:center;padding:24px 16px;background:var(--blk);color:var(--gol
   <section class="band alt">
     <div class="wrap">
       <h2>גיבוי והעברה למכשיר אחר</h2>
-      <p class="mut">המלאי נשמר בדפדפן של המכשיר הזה. כדי לא לאבד אותו, או כדי להעביר אותו לטלפון או למחשב אחר, ייצא קובץ גיבוי וטען אותו שם.</p>
+      <p class="mut">המלאי נשמר בענן ומסתנכרן אוטומטית בין כל המכשירים שמחוברים עם המשתמש של בית הקפה. כדאי בכל זאת לייצא מדי פעם קובץ גיבוי ליתר ביטחון.</p>
       <div class="hrow" style="justify-content:flex-start"><button id="expBtn" class="btn" type="button">ייצוא גיבוי</button><button id="impBtn" class="btn" type="button">טעינת גיבוי</button><input id="impFile" type="file" accept=".json,application/json" hidden></div>
     </div>
   </section>
@@ -212,7 +235,22 @@ footer{text-align:center;padding:24px 16px;background:var(--blk);color:var(--gol
   </form>
 </div>
 <div class="toast" id="toast" role="status"></div>
-<script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,setDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const firebaseConfig = {
+  apiKey: "AIzaSyD0SVNwOGW6s4T_TlzSRHADhi1v3FsvNmw",
+  authDomain: "cremerie-fdf02.firebaseapp.com",
+  projectId: "cremerie-fdf02",
+  storageBucket: "cremerie-fdf02.firebasestorage.app",
+  messagingSenderId: "331987217986",
+  appId: "1:331987217986:web:73c7643c63da6838bf87db"
+};
+const fbApp=initializeApp(firebaseConfig);
+const auth=getAuth(fbApp);
+const db=getFirestore(fbApp);
+const REF=doc(db,'cafe','state');
 {
 const DEPTS=[
  {k:'drinks',n:'שתייה',ic:'<path d="M5 8h12v5a6 6 0 0 1-12 0z"/><path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 2.5c0 1.5 1 1.5 1 3M12 2.5c0 1.5 1 1.5 1 3"/><path d="M4 21h14"/>'},
@@ -280,11 +318,18 @@ function render(){
 }
 
 function note(t){$('saveNote').textContent=t}
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
+function push(){
+  const t=new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
+  note('שומר בענן…');
+  setDoc(REF,JSON.parse(JSON.stringify(S)))
+    .then(()=>note('נשמר בענן · '+t))
+    .catch(e=>{console.error(e);note('השמירה בענן נכשלה ('+(e.code||'שגיאה')+'). השינוי נשמר במכשיר הזה. כדאי לייצא גיבוי.')});
+}
 function commit(){
   S.u=Date.now();S.sample=false;
-  try{localStorage.setItem(LS,JSON.stringify(S));note('נשמר במכשיר הזה · '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}))}
-  catch(e){note('לא ניתן לשמור בדפדפן הזה. כדאי לייצא גיבוי.')}
-  render();
+  saveLocal();render();
+  if(auth.currentUser)push();
 }
 function logIt(it,txt,prev,kind){
   const g=S.log[0];
@@ -368,8 +413,36 @@ $('impFile').addEventListener('change',async e=>{
   catch(err){toast('הקובץ הזה לא נראה כמו גיבוי של המלאי')}
 });
 
-note('השינויים נשמרים אוטומטית במכשיר הזה');
 route();
+
+let unsub=null;
+onAuthStateChanged(auth,user=>{
+  if(unsub){unsub();unsub=null}
+  document.body.classList.toggle('locked',!user);
+  $('login').hidden=!!user;
+  if(!user){setTimeout(()=>$('lEmail').focus(),30);return}
+  note('טוען מהענן…');
+  unsub=onSnapshot(REF,snap=>{
+    if(snap.metadata.hasPendingWrites)return;
+    if(!snap.exists()){
+      // first time: upload what this device has (sample or saved data)
+      S.u=S.u||Date.now();push();render();return;
+    }
+    const d=snap.data();
+    if(d&&Array.isArray(d.items)){S={u:0,log:[],...d};saveLocal();render();note('מסונכרן עם הענן')}
+  },err=>{console.error(err);note(err.code==='permission-denied'?'אין הרשאה לנתונים. בדקו שנכנסתם עם המשתמש של בית הקפה.':'אין חיבור לענן כרגע ('+err.code+')')});
+});
+
+$('loginForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const em=$('lEmail').value.trim(),pw=$('lPass').value;
+  if(!em||!pw){$('lErr').textContent='צריך למלא אימייל וסיסמה.';return}
+  $('lBtn').disabled=true;$('lErr').textContent='';
+  try{await signInWithEmailAndPassword(auth,em,pw);$('lPass').value=''}
+  catch(err){$('lErr').textContent=['auth/invalid-credential','auth/wrong-password','auth/user-not-found','auth/invalid-email'].includes(err.code)?'האימייל או הסיסמה לא נכונים.':err.code==='auth/too-many-requests'?'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.':'הכניסה נכשלה ('+err.code+').'}
+  finally{$('lBtn').disabled=false}
+});
+$('outBtn').addEventListener('click',()=>signOut(auth));
 }
 </script>
 </body>
